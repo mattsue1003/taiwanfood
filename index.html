@@ -1,211 +1,263 @@
-import React, { useState, useEffect } from 'react';
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣小吃探索地圖</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 隱藏捲軸但保留捲動功能 (Modal內使用) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 確保字體平滑 */
+        body {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-100 font-sans p-4 md:p-8 flex flex-col items-center">
 
-// 台灣各縣市及其代表性美食
-// 座標 (x, y) 是基於底圖比例 (百分比 %) 所設定的
-const TAIWAN_DATA = [
-  { id: 'keelung', short: '基隆', name: '基隆市', x: 73, y: 15, foods: ['鼎邊趖', '天婦羅'] },
-  { id: 'taipei', short: '台北', name: '台北市', x: 65, y: 20, foods: ['牛肉麵', '生煎饅頭'] },
-  { id: 'newtaipei', short: '新北', name: '新北市', x: 58, y: 28, foods: ['阿給', '芋圓'] },
-  { id: 'taoyuan', short: '桃園', name: '桃園市', x: 48, y: 25, foods: ['大溪豆乾'] },
-  { id: 'hsinchu_city', short: '新竹市', name: '新竹市', x: 40, y: 30, foods: ['新竹米粉', '貢丸'] },
-  { id: 'hsinchu_county', short: '新竹縣', name: '新竹縣', x: 50, y: 35, foods: ['新竹米粉', '貢丸'] },
-  { id: 'miaoli', short: '苗栗', name: '苗栗縣', x: 38, y: 42, foods: ['粄條'] },
-  { id: 'taichung', short: '台中', name: '台中市', x: 35, y: 50, foods: ['太陽餅', '大麵羹'] },
-  { id: 'changhua', short: '彰化', name: '彰化縣', x: 26, y: 55, foods: ['肉圓', '爌肉飯'] },
-  { id: 'nantou', short: '南投', name: '南投縣', x: 45, y: 60, foods: ['意麵'] },
-  { id: 'yunlin', short: '雲林', name: '雲林縣', x: 22, y: 65, foods: ['鴨肉羹'] },
-  { id: 'chiayi_city', short: '嘉義市', name: '嘉義市', x: 25, y: 72, foods: ['嘉義火雞肉飯', '砂鍋魚頭'] },
-  { id: 'chiayi_county', short: '嘉義縣', name: '嘉義縣', x: 30, y: 75, foods: ['嘉義火雞肉飯', '砂鍋魚頭'] },
-  { id: 'tainan', short: '台南', name: '台南市', x: 20, y: 85, foods: ['擔仔麵', '棺材板'] },
-  { id: 'kaohsiung', short: '高雄', name: '高雄市', x: 30, y: 92, foods: ['木瓜牛乳', '黑輪'] },
-  { id: 'pingtung', short: '屏東', name: '屏東縣', x: 40, y: 95, foods: ['萬巒豬腳', '黑鮪魚'] },
-  { id: 'yilan', short: '宜蘭', name: '宜蘭縣', x: 70, y: 35, foods: ['蔥油餅', '糕渣'] },
-  { id: 'hualien', short: '花蓮', name: '花蓮縣', x: 65, y: 55, foods: ['扁食', '麻糬'] },
-  { id: 'taitung', short: '台東', name: '台東縣', x: 55, y: 80, foods: ['米苔目'] },
-  { id: 'penghu', short: '澎湖', name: '澎湖縣', x: 8, y: 60, foods: ['黑糖糕'] },
-  { id: 'kinmen', short: '金門', name: '金門縣', x: 5, y: 40, foods: ['貢糖'] },
-  { id: 'matsu', short: '馬祖', name: '連江縣', x: 15, y: 15, foods: ['光餅'] }
-];
-
-const fetchWikiFood = async (foodName) => {
-  try {
-    const res = await fetch(`https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(foodName)}`);
-    if (!res.ok) throw new Error('Not found');
-    const data = await res.json();
-    return {
-      title: data.title || foodName,
-      description: data.extract || '維基百科上暫無詳細簡介。',
-      image: data.thumbnail?.source || 'https://images.unsplash.com/photo-1498654896293-37aacf113fd9?auto=format&fit=crop&q=80&w=400&h=300'
-    };
-  } catch (err) {
-    return {
-      title: foodName,
-      description: '無法成功取得維基百科資料。',
-      image: 'https://images.unsplash.com/photo-1498654896293-37aacf113fd9?auto=format&fit=crop&q=80&w=400&h=300'
-    };
-  }
-};
-
-export default function App() {
-  const [selectedCounty, setSelectedCounty] = useState(null);
-  const [foodDetails, setFoodDetails] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    if (!selectedCounty) return;
-
-    let isMounted = true;
-    setLoading(true);
-    setFoodDetails([]);
-
-    const getFoods = async () => {
-      const results = await Promise.all(selectedCounty.foods.map(food => fetchWikiFood(food)));
-      if (isMounted) {
-        setFoodDetails(results);
-        setLoading(false);
-      }
-    };
-
-    getFoods();
-
-    return () => { isMounted = false; };
-  }, [selectedCounty]);
-
-  const handleCountyClick = (county) => {
-    setSelectedCounty(county);
-  };
-
-  return (
-    <div className="min-h-screen bg-slate-100 font-sans p-4 md:p-8 flex flex-col items-center">
-      
-      <header className="mb-6 text-center">
-        <h1 className="text-3xl md:text-5xl font-extrabold text-slate-800 drop-shadow-sm mb-2 tracking-wide">
-          <span className="text-red-500">台灣</span>小吃探索地圖
+    <!-- 標題區塊 -->
+    <header class="mb-6 text-center mt-4">
+        <h1 class="text-3xl md:text-5xl font-extrabold text-slate-800 drop-shadow-sm mb-2 tracking-wide">
+            <span class="text-red-500">台灣</span>小吃探索地圖
         </h1>
-        <p className="text-slate-600 font-medium">點擊地圖上的紅點，探索在地美食與維基百科介紹！</p>
-      </header>
+        <p class="text-slate-600 font-medium">點擊地圖上的紅點，探索在地美食與維基百科介紹！</p>
+    </header>
 
-      {/* 地圖容器 */}
-      <div className="relative w-full max-w-xl mx-auto shadow-xl rounded-xl overflow-hidden border-4 border-white bg-slate-200 min-h-[600px] flex items-center justify-center">
+    <!-- 地圖容器 -->
+    <div class="relative w-full max-w-xl mx-auto shadow-xl rounded-xl overflow-hidden border-4 border-white bg-slate-200 min-h-[500px] flex items-center justify-center">
         
-        {/* 如果圖片被阻擋，顯示這個提示訊息 */}
-        {imgError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center bg-slate-200 z-0">
-            <span className="text-4xl mb-2">🗺️</span>
-            <p className="text-slate-500 font-bold">預覽環境阻擋了外部圖片載入</p>
-            <p className="text-slate-400 text-sm mt-2">請不用擔心，紅點按鈕仍可點擊測試。<br/>未來上傳至 GitHub 時，將網址換成您自己的圖片即可正常顯示。</p>
-          </div>
-        )}
+        <!-- 如果圖片被阻擋，顯示這個提示訊息 (預設隱藏) -->
+        <div id="img-error-msg" class="absolute inset-0 flex-col items-center justify-center p-8 text-center bg-slate-200 z-0 hidden">
+            <span class="text-4xl mb-2">🗺️</span>
+            <p class="text-slate-500 font-bold">預覽環境阻擋了外部圖片載入</p>
+            <p class="text-slate-400 text-sm mt-2">請不用擔心，紅點按鈕仍可點擊測試。<br/>未來將網址換成您自己的圖片即可正常顯示。</p>
+        </div>
 
-        {/* 背景圖片：改用維基百科原始 SVG 連結，較不易被擋 */}
-        {/* 未來您可以將 src 改為 "./image_0f64cb.jpg" 使用您上傳的圖片 */}
+        <!-- 背景圖片：使用維基百科原始 SVG 連結 -->
         <img 
-          src="https://upload.wikimedia.org/wikipedia/commons/c/ca/Taiwan_ROC_political_division_map.svg" 
-          alt="台灣地圖" 
-          className={`w-full h-auto opacity-80 ${imgError ? 'hidden' : 'block'}`}
-          onError={() => setImgError(true)}
+            id="map-image"
+            src="https://upload.wikimedia.org/wikipedia/commons/c/ca/Taiwan_ROC_political_division_map.svg" 
+            alt="台灣地圖" 
+            class="w-full h-auto opacity-80"
+            onerror="handleImageError()"
         />
 
-        {/* 互動紅點 (絕對定位) */}
-        {TAIWAN_DATA.map(county => (
-          <div 
-            key={county.id} 
-            className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer group flex flex-col items-center z-10"
-            style={{ 
-              left: `${county.x}%`, 
-              top: `${county.y}%` 
-            }}
-            onClick={() => handleCountyClick(county)}
-          >
-            {/* 縣市名稱標籤 */}
-            <div className="mb-1 px-2 py-0.5 bg-white/95 text-slate-800 text-xs font-bold rounded shadow-sm border border-slate-300 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
-              {county.name}
-            </div>
-            
-            {/* 互動紅點 */}
-            <div className="relative flex items-center justify-center">
-              <div className="w-4 h-4 bg-red-500 rounded-full shadow-md group-hover:bg-red-600 group-hover:scale-125 transition-all z-10"></div>
-              {/* 呼吸燈效果 */}
-              <div className="absolute w-4 h-4 bg-red-500 rounded-full animate-ping opacity-50 z-0"></div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* 彈出視窗 (Modal) */}
-      {selectedCounty && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity">
-          
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col transform transition-transform scale-100 animate-in zoom-in duration-200">
-            
-            <div className="bg-red-500 p-5 flex justify-between items-center text-white">
-              <h2 className="text-2xl font-bold flex items-center gap-2">
-                <span>📍</span> {selectedCounty.name} 必吃美食
-              </h2>
-              <button 
-                onClick={() => setSelectedCounty(null)}
-                className="text-white hover:bg-red-600 rounded-full w-8 h-8 flex items-center justify-center transition-colors font-bold text-xl"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-4 md:p-6 overflow-y-auto flex-1 bg-slate-50">
-              {loading ? (
-                <div className="flex flex-col items-center justify-center py-16">
-                  <div className="w-12 h-12 border-4 border-red-200 border-t-red-500 rounded-full animate-spin mb-4"></div>
-                  <p className="text-slate-600 font-bold">正在連線維基百科獲取美食資料...</p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {foodDetails.map((food, index) => (
-                    <div key={index} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
-                      {food.image && (
-                        <div className="h-48 w-full overflow-hidden bg-slate-200 relative">
-                          <img 
-                            src={food.image} 
-                            alt={food.title} 
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                                e.target.src = 'https://images.unsplash.com/photo-1498654896293-37aacf113fd9?auto=format&fit=crop&q=80&w=400&h=300';
-                            }}
-                          />
-                          <div className="absolute bottom-0 left-0 bg-gradient-to-t from-black/80 to-transparent w-full pt-12 pb-3 px-4">
-                            <h3 className="text-xl font-bold text-white">{food.title}</h3>
-                          </div>
-                        </div>
-                      )}
-                      <div className="p-5">
-                        {!food.image && <h3 className="text-xl font-bold text-slate-800 mb-2">{food.title}</h3>}
-                        <p className="text-slate-600 text-sm leading-relaxed line-clamp-4">
-                          {food.description}
-                        </p>
-                        <div className="mt-4 text-right">
-                          <a 
-                            href={`https://zh.wikipedia.org/wiki/${encodeURIComponent(food.title)}`} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="inline-block bg-red-50 text-red-600 px-3 py-1.5 rounded-lg text-sm font-bold hover:bg-red-100 transition-colors"
-                          >
-                            閱讀維基百科全文 →
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="p-3 border-t border-slate-100 text-center bg-slate-100 text-xs text-slate-400 font-medium">
-              Data provided by Wikipedia REST API
-            </div>
-          </div>
-
-        </div>
-      )}
-
+        <!-- 這裡會由 JavaScript 動態插入互動紅點 -->
+        <div id="map-dots-container" class="absolute inset-0 w-full h-full"></div>
     </div>
-  );
-}
+
+    <!-- 彈出視窗 (Modal) -->
+    <div id="modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300">
+        
+        <div id="modal-content" class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col transform scale-95 transition-transform duration-300">
+            
+            <!-- Modal 標題列 -->
+            <div class="bg-red-500 p-5 flex justify-between items-center text-white">
+                <h2 id="modal-title" class="text-2xl font-bold flex items-center gap-2">
+                    <span>📍</span> 載入中... 必吃美食
+                </h2>
+                <button 
+                    onclick="closeModal()"
+                    class="text-white hover:bg-red-600 rounded-full w-8 h-8 flex items-center justify-center transition-colors font-bold text-xl"
+                >
+                    ✕
+                </button>
+            </div>
+
+            <!-- Modal 內容區塊 -->
+            <div class="p-4 md:p-6 overflow-y-auto flex-1 bg-slate-50 no-scrollbar">
+                
+                <!-- 載入中動畫 -->
+                <div id="loading-spinner" class="flex flex-col items-center justify-center py-16 hidden">
+                    <div class="w-12 h-12 border-4 border-red-200 border-t-red-500 rounded-full animate-spin mb-4"></div>
+                    <p class="text-slate-600 font-bold">正在連線維基百科獲取美食資料...</p>
+                </div>
+
+                <!-- 美食列表容器 -->
+                <div id="food-list" class="space-y-6">
+                    <!-- JavaScript 會在這裡插入美食卡片 -->
+                </div>
+
+            </div>
+
+            <!-- Modal 底部 -->
+            <div class="p-3 border-t border-slate-100 text-center bg-slate-100 text-xs text-slate-400 font-medium">
+                Data provided by Wikipedia REST API
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 資料定義 ---
+        const TAIWAN_DATA = [
+            { id: 'keelung', short: '基隆', name: '基隆市', x: 73, y: 15, foods: ['鼎邊趖', '天婦羅'] },
+            { id: 'taipei', short: '台北', name: '台北市', x: 65, y: 20, foods: ['牛肉麵', '生煎饅頭'] },
+            { id: 'newtaipei', short: '新北', name: '新北市', x: 58, y: 28, foods: ['阿給', '芋圓'] },
+            { id: 'taoyuan', short: '桃園', name: '桃園市', x: 48, y: 25, foods: ['大溪豆乾'] },
+            { id: 'hsinchu_city', short: '新竹市', name: '新竹市', x: 40, y: 30, foods: ['新竹米粉', '貢丸'] },
+            { id: 'hsinchu_county', short: '新竹縣', name: '新竹縣', x: 50, y: 35, foods: ['新竹米粉', '貢丸'] },
+            { id: 'miaoli', short: '苗栗', name: '苗栗縣', x: 38, y: 42, foods: ['粄條'] },
+            { id: 'taichung', short: '台中', name: '台中市', x: 35, y: 50, foods: ['太陽餅', '大麵羹'] },
+            { id: 'changhua', short: '彰化', name: '彰化縣', x: 26, y: 55, foods: ['肉圓', '爌肉飯'] },
+            { id: 'nantou', short: '南投', name: '南投縣', x: 45, y: 60, foods: ['意麵'] },
+            { id: 'yunlin', short: '雲林', name: '雲林縣', x: 22, y: 65, foods: ['鴨肉羹'] },
+            { id: 'chiayi_city', short: '嘉義市', name: '嘉義市', x: 25, y: 72, foods: ['嘉義火雞肉飯', '砂鍋魚頭'] },
+            { id: 'chiayi_county', short: '嘉義縣', name: '嘉義縣', x: 30, y: 75, foods: ['嘉義火雞肉飯', '砂鍋魚頭'] },
+            { id: 'tainan', short: '台南', name: '台南市', x: 20, y: 85, foods: ['擔仔麵', '棺材板'] },
+            { id: 'kaohsiung', short: '高雄', name: '高雄市', x: 30, y: 92, foods: ['木瓜牛乳', '黑輪'] },
+            { id: 'pingtung', short: '屏東', name: '屏東縣', x: 40, y: 95, foods: ['萬巒豬腳', '黑鮪魚'] },
+            { id: 'yilan', short: '宜蘭', name: '宜蘭縣', x: 70, y: 35, foods: ['蔥油餅', '糕渣'] },
+            { id: 'hualien', short: '花蓮', name: '花蓮縣', x: 65, y: 55, foods: ['扁食', '麻糬'] },
+            { id: 'taitung', short: '台東', name: '台東縣', x: 55, y: 80, foods: ['米苔目'] },
+            { id: 'penghu', short: '澎湖', name: '澎湖縣', x: 8, y: 60, foods: ['黑糖糕'] },
+            { id: 'kinmen', short: '金門', name: '金門縣', x: 5, y: 40, foods: ['貢糖'] },
+            { id: 'matsu', short: '馬祖', name: '連江縣', x: 15, y: 15, foods: ['光餅'] }
+        ];
+
+        // --- 2. API 請求功能 ---
+        async function fetchWikiFood(foodName) {
+            try {
+                const res = await fetch(`https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(foodName)}`);
+                if (!res.ok) throw new Error('Not found');
+                const data = await res.json();
+                return {
+                    title: data.title || foodName,
+                    description: data.extract || '維基百科上暫無詳細簡介。',
+                    image: data.thumbnail?.source || 'https://images.unsplash.com/photo-1498654896293-37aacf113fd9?auto=format&fit=crop&q=80&w=400&h=300'
+                };
+            } catch (err) {
+                return {
+                    title: foodName,
+                    description: '無法成功取得維基百科資料。',
+                    image: 'https://images.unsplash.com/photo-1498654896293-37aacf113fd9?auto=format&fit=crop&q=80&w=400&h=300'
+                };
+            }
+        }
+
+        // --- 3. UI 渲染功能 ---
+        const container = document.getElementById('map-dots-container');
+        
+        // 渲染地圖上的紅點
+        TAIWAN_DATA.forEach(county => {
+            const dotEl = document.createElement('div');
+            dotEl.className = 'absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer group flex flex-col items-center z-10';
+            dotEl.style.left = `${county.x}%`;
+            dotEl.style.top = `${county.y}%`;
+            
+            dotEl.innerHTML = `
+                <div class="mb-1 px-2 py-0.5 bg-white/95 text-slate-800 text-xs font-bold rounded shadow-sm border border-slate-300 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+                    ${county.name}
+                </div>
+                <div class="relative flex items-center justify-center">
+                    <div class="w-4 h-4 bg-red-500 rounded-full shadow-md group-hover:bg-red-600 group-hover:scale-125 transition-all z-10"></div>
+                    <div class="absolute w-4 h-4 bg-red-500 rounded-full animate-ping opacity-50 z-0"></div>
+                </div>
+            `;
+            
+            // 綁定點擊事件
+            dotEl.addEventListener('click', () => openModal(county));
+            container.appendChild(dotEl);
+        });
+
+        // 處理地圖圖片載入失敗
+        function handleImageError() {
+            document.getElementById('map-image').classList.add('hidden');
+            document.getElementById('img-error-msg').classList.remove('hidden');
+            document.getElementById('img-error-msg').classList.add('flex');
+        }
+
+        // --- 4. Modal 控制邏輯 ---
+        const modal = document.getElementById('modal');
+        const modalContentWrapper = document.getElementById('modal-content');
+        const modalTitle = document.getElementById('modal-title');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const foodList = document.getElementById('food-list');
+
+        async function openModal(county) {
+            // 顯示 Modal 及其動畫
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modalContentWrapper.classList.remove('scale-95');
+            modalContentWrapper.classList.add('scale-100');
+            
+            // 更新標題並清空舊資料、顯示載入中
+            modalTitle.innerHTML = `<span>📍</span> ${county.name} 必吃美食`;
+            foodList.innerHTML = '';
+            loadingSpinner.classList.remove('hidden');
+
+            // 發送 API 請求獲取美食資料
+            const results = await Promise.all(county.foods.map(food => fetchWikiFood(food)));
+
+            // 隱藏載入中
+            loadingSpinner.classList.add('hidden');
+
+            // 渲染美食卡片
+            let htmlContent = '';
+            results.forEach(food => {
+                const fallbackImg = "https://images.unsplash.com/photo-1498654896293-37aacf113fd9?auto=format&fit=crop&q=80&w=400&h=300";
+                
+                // 圖片區塊 (如果有圖片)
+                const imageSection = food.image ? `
+                    <div class="h-48 w-full overflow-hidden bg-slate-200 relative">
+                        <img 
+                            src="${food.image}" 
+                            alt="${food.title}" 
+                            class="w-full h-full object-cover"
+                            onerror="this.onerror=null;this.src='${fallbackImg}';"
+                        />
+                        <div class="absolute bottom-0 left-0 bg-gradient-to-t from-black/80 to-transparent w-full pt-12 pb-3 px-4">
+                            <h3 class="text-xl font-bold text-white">${food.title}</h3>
+                        </div>
+                    </div>
+                ` : '';
+
+                // 文字標題 (如果沒有圖片才在內文顯示)
+                const titleSection = !food.image ? `<h3 class="text-xl font-bold text-slate-800 mb-2">${food.title}</h3>` : '';
+
+                htmlContent += `
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
+                        ${imageSection}
+                        <div class="p-5">
+                            ${titleSection}
+                            <p class="text-slate-600 text-sm leading-relaxed line-clamp-4">${food.description}</p>
+                            <div class="mt-4 text-right">
+                                <a 
+                                    href="https://zh.wikipedia.org/wiki/${encodeURIComponent(food.title)}" 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    class="inline-block bg-red-50 text-red-600 px-3 py-1.5 rounded-lg text-sm font-bold hover:bg-red-100 transition-colors"
+                                >
+                                    閱讀維基百科全文 →
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            foodList.innerHTML = htmlContent;
+        }
+
+        function closeModal() {
+            modal.classList.add('opacity-0', 'pointer-events-none');
+            modalContentWrapper.classList.remove('scale-100');
+            modalContentWrapper.classList.add('scale-95');
+        }
+
+        // 點擊 Modal 背景也可以關閉
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+    </script>
+</body>
+</html>
